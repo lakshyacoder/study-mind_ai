@@ -1,0 +1,25 @@
+# StudyMind AI
+
+Ask questions about your PDFs and get streamed answers with page citations.
+
+## Features
+- PDF upload with type and size validation
+- Background processing through a Redis queue, with job recovery
+- Vector search with PostgreSQL and pgvector
+- Streaming answers with page citations
+- Model fallback and request timeouts
+
+## Stack
+Python, FastAPI, PostgreSQL (pgvector), Redis, Gemini API, Docker Compose
+
+## Run locally
+1. `docker compose up -d`
+2. `docker compose exec -T db psql -U postgres -d studymind < schema.sql`
+3. `python3 -m venv .venv && source .venv/bin/activate`
+4. `pip install -r requirements.txt`
+5. Create `.env` with `DATABASE_URL`, `REDIS_URL` and `GEMINI_API_KEY`
+6. `uvicorn main:app --reload`
+7. In a second terminal (with `.venv` active): `python worker.py`
+
+Local database URL: `postgresql://postgres:devpass@localhost:5432/studymind`  
+Redis URL: `redis://localhost:6379/0`
