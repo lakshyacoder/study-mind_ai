@@ -24,6 +24,8 @@ Python, FastAPI, PostgreSQL (pgvector), Redis, Gemini API, Docker Compose
 
 The local Streamlit interface is at `http://localhost:8501`. It supports uploading and selecting PDFs, streamed document chat, and request telemetry. The API is expected at `http://127.0.0.1:8000`.
 
+Run `python evaluate.py` against the PDFs referenced in `evals.json` to save the latest retrieval report for the Evaluation tab. It uses live embedding calls. The report measures expected-page retrieval before filtering, not answer or citation correctness. The Stats tab provides per-model generation estimates when you enter USD prices per million tokens. Estimates omit embeddings, unreported usage, tiers, and other charges.
+
 ### Existing databases
 
 For an existing local database, apply the `requests` table block and its `ALTER TABLE` statement in `schema.sql` before using the Stats tab. The rest of `schema.sql` is for a fresh database.

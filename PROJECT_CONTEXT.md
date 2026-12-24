@@ -18,6 +18,8 @@ At inspection, the last commit added retrieval and refusal evaluation. Local wor
 
 ## Next session
 
+The Evaluation tab reads the latest local `retrieval_results.json` produced by `evaluate.py`. Stats groups generation usage by model and accepts user-supplied input/output rates for an explicitly partial cost estimate. Report files are ignored by Git. The live retrieval evaluation returned 14/14 expected pages in the top five for answerable cases; unsupported cases still had high similarity and this is not an answer accuracy score. Streamlit AppTest displayed the report and successfully selected the syllabus and streamed a cited answer; page 1 was checked and contains the stated prerequisite. The same question with only the resume selected and an unsupported attendance question with the syllabus selected both produced refusals through the API. Stats recorded the requests and usage, and AppTest displayed an estimate using sample rates. Python compilation and `git diff --check` passed. A full answer evaluation, browser interaction and upload workflow remain to be verified.
+
 1. Start the Streamlit UI below. Upload two non-sensitive text PDFs, refresh until both finish, restrict search to one PDF and verify a cited answer and an unsupported question. Check the Stats tab. Confirm that changing the selection changes the retrieved sources.
 2. Verify a clean-environment install of `requirements.txt`; Streamlit 1.69.0 was added but not installed or exercised in a fresh environment during this session.
 3. Run the retrieval and answer evaluation scripts against the currently indexed document set, then review their output and answer citations.

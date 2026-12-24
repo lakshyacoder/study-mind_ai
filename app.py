@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import requests
 import streamlit as st
@@ -36,7 +37,7 @@ with st.sidebar:
     chosen = st.multiselect("Search only in (empty = all)",
                             [d["id"] for d in docs if d["status"] == "done"])
 
-chat_tab, stats_tab = st.tabs(["Chat", "Stats"])
+chat_tab, stats_tab, evaluation_tab = st.tabs(["Chat", "Stats", "Evaluation"])
 
 
 def answer(question):
@@ -67,4 +68,28 @@ with stats_tab:
         b.metric("Failed attempts", s["errors"])
         c.metric("Median first text", f"{(s['median_first_ms'] or 0) / 1000:.1f}s")
         st.write(f"Tokens: {s['input_tokens']} in, {s['output_tokens']} out")
+        st.caption("Latency is measured per logged attempt. Failed attempts and requests without usage data may be incomplete.")
+        for model in s.get("models", []):
+            with st.expander(f"{model['model']} — {model['attempts']} attempts"):
+                st.write(f"{model['input_tokens']} input tokens; {model['output_tokens']} output tokens; {model['missing_usage']} attempts missing usage.")
+                input_rate = st.number_input("Input USD per million tokens", min_value=0.0, value=None, key=f"in_{model['model']}")
+                output_rate = st.number_input("Output USD per million tokens", min_value=0.0, value=None, key=f"out_{model['model']}")
+                if input_rate is not None and output_rate is not None:
+                    estimate = (model['input_tokens'] * input_rate + model['output_tokens'] * output_rate) / 1_000_000
+                    st.write(f"Estimated generation cost: ${estimate:.6f}")
+        st.caption("Estimates use your rates and recorded generation tokens only; embeddings, missing usage, pricing tiers and other charges are excluded.")
         st.dataframe(s["recent"])
+
+with evaluation_tab:
+    st.subheader("Retrieval evaluation")
+    report_path = Path("retrieval_results.json")
+    if report_path.exists():
+        try:
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            st.metric("Expected page in top 5", f"{report['hits']} / {report['answerable']}")
+            st.caption(f"Run: {report['created_at']}. Retrieval before similarity filtering; this does not measure answer or citation correctness.")
+            st.dataframe(report["cases"])
+        except (OSError, ValueError, KeyError) as error:
+            st.error(f"Could not read evaluation results: {error}")
+    else:
+        st.info("Run `python evaluate.py` from the project directory to create a retrieval report.")

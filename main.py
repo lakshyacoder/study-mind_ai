@@ -169,7 +169,13 @@ def stats():
             "SELECT question, model, status, first_text_ms, total_ms "
             "FROM requests ORDER BY id DESC LIMIT 20"
         ).fetchall()
+        models = conn.execute(
+            "SELECT model, count(*), count(*) FILTER (WHERE input_tokens IS NULL OR output_tokens IS NULL), "
+            "coalesce(sum(input_tokens), 0), coalesce(sum(output_tokens), 0) "
+            "FROM requests WHERE model IS NOT NULL GROUP BY model ORDER BY model"
+        ).fetchall()
     keys = ["question", "model", "status", "first_text_ms", "total_ms"]
     return {"requests": s[0], "errors": s[1], "median_first_ms": s[2],
             "input_tokens": s[3], "output_tokens": s[4],
-            "recent": [dict(zip(keys, r)) for r in rows]}
+            "recent": [dict(zip(keys, r)) for r in rows],
+            "models": [dict(zip(["model", "attempts", "missing_usage", "input_tokens", "output_tokens"], r)) for r in models]}
