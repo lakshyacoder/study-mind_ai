@@ -156,11 +156,17 @@ def ask(q: Question):
     def elapsed():
         return int((time.perf_counter() - started) * 1000)
 
-    vector = str(ai.models.embed_content(
-        model="gemini-embedding-2",
-        contents=f"task: question answering | query: {q.question}",
-        config=types.EmbedContentConfig(output_dimensionality=768),
-    ).embeddings[0].values)
+    try:
+        vector = str(ai.models.embed_content(
+            model="gemini-embedding-2",
+            contents=f"task: question answering | query: {q.question}",
+            config=types.EmbedContentConfig(output_dimensionality=768),
+        ).embeddings[0].values)
+    except Exception as error:
+        print(f"Embedding failed: {error}")
+        log_request(request_id, q.question, None, "error", None, None, elapsed())
+        busy = sse({"text": "The AI service is busy. Please try again shortly."})
+        return StreamingResponse(iter([busy]), media_type="text/event-stream")
 
     with db() as conn:
         rows = conn.execute(
@@ -267,10 +273,14 @@ def stats():
 def generate_study(request: StudyRequest):
     if request.mode == "paper_analysis" and not request.document_ids:
         raise HTTPException(422, "Select at least one past-paper document to analyze.")
-    vector = str(ai.models.embed_content(
-        model="gemini-embedding-2", contents=f"task: question answering | query: {request.topic}",
-        config=types.EmbedContentConfig(output_dimensionality=768),
-    ).embeddings[0].values)
+    try:
+        vector = str(ai.models.embed_content(
+            model="gemini-embedding-2", contents=f"task: question answering | query: {request.topic}",
+            config=types.EmbedContentConfig(output_dimensionality=768),
+        ).embeddings[0].values)
+    except Exception as exc:
+        print(f"Embedding failed: {exc}")
+        raise HTTPException(503, "The AI service is busy. Please try again.") from exc
     with db() as conn:
         rows = conn.execute(
             "SELECT d.filename, c.page_number, c.content, 1 - (c.embedding <=> %s::vector), d.id, c.id "

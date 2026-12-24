@@ -15,7 +15,7 @@ Try the [public sample demo](https://studymind-production-d075ef25.up.railway.ap
 - Quiz progress, basic weak-topic and revision suggestions, and citation review
 
 ## Stack
-Python, FastAPI, PostgreSQL (pgvector), Redis, Gemini API, Docker Compose
+Python, FastAPI, PostgreSQL (pgvector), Redis, Gemini API, React, Streamlit, Docker
 
 ## Run locally
 1. `docker compose up -d`
