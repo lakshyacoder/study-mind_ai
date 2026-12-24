@@ -1,6 +1,7 @@
 import json
 import hashlib
 from pathlib import Path
+from uuid import uuid4
 
 import requests
 import streamlit as st
@@ -40,7 +41,7 @@ with st.sidebar:
                             [d["id"] for d in docs if d["status"] == "done"])
     language = st.selectbox("Answer language", ["English", "Hindi"])
 
-chat_tab, stats_tab, evaluation_tab = st.tabs(["Chat", "Stats", "Evaluation"])
+chat_tab, study_tab, stats_tab, evaluation_tab = st.tabs(["Chat", "Study tools", "Stats", "Evaluation"])
 
 
 def answer(question, evidence):
@@ -87,6 +88,73 @@ with chat_tab:
             reply = st.write_stream(answer(question, evidence))
             show_evidence(reply, evidence["sources"])
         history += [("user", question), ("assistant", reply, evidence["sources"])]
+
+with study_tab:
+    st.subheader("Study from your documents")
+    mode_label = st.selectbox("Activity", ["Flashcards", "Mock exam", "Past-paper analysis"])
+    modes = {"Flashcards": "flashcards", "Mock exam": "mock_exam", "Past-paper analysis": "paper_analysis"}
+    topic = st.text_input("Topic or paper to study", placeholder="e.g. graph algorithms")
+    if mode_label == "Past-paper analysis":
+        st.caption("Select your indexed past-paper PDF in the sidebar. Analysis covers only the retrieved excerpts, not necessarily the whole paper.")
+    if st.button("Generate study material"):
+        if not topic.strip():
+            st.error("Enter a topic first.")
+        else:
+            try:
+                response = requests.post(f"{API}/study/generate", timeout=120, json={
+                    "mode": modes[mode_label], "topic": topic.strip(),
+                    "document_ids": chosen or None, "language": language})
+                response.raise_for_status()
+                st.session_state["study_material"] = {"data": response.json(), "id": str(uuid4())}
+            except (requests.RequestException, ValueError) as error:
+                st.error(f"Could not generate study material: {error}")
+    material = st.session_state.get("study_material")
+    if material:
+        data, material_id = material["data"], material["id"]
+        st.caption(f"{data['mode'].replace('_', ' ').title()} · {data['topic']} · {data['model']}. Review generated content and citations for accuracy.")
+        if data["mode"] == "mock_exam":
+            selected = []
+            for i, item in enumerate(data["items"]):
+                st.markdown(f"**{i + 1}. {item['question']}**")
+                selected.append(st.radio("Choose an answer", item["options"], index=None,
+                                         key=f"quiz_{material_id}_{i}"))
+            if st.button("Submit exam", key=f"submit_{material_id}"):
+                if any(choice is None for choice in selected):
+                    st.error("Answer every question before submitting.")
+                else:
+                    try:
+                        response = requests.post(f"{API}/study/attempts", timeout=15, json={
+                            "quiz_id": data["quiz_id"], "responses": selected})
+                        response.raise_for_status()
+                        material["result"] = response.json()
+                    except (requests.RequestException, ValueError) as error:
+                        st.error(f"Could not save the exam attempt: {error}")
+            if "result" in material:
+                st.success(f"Score: {material['result']['correct']} / {material['result']['total']}")
+                for item in material["result"]["items"]:
+                    with st.expander(item["question"]):
+                        st.write(f"Answer: {item['answer']}")
+                        st.write(item["explanation"])
+                        st.write(" ".join(item["citations"]))
+                        st.caption(f"Citation provenance: {item['citation_provenance']['status']}")
+        else:
+            for item in data["items"]:
+                with st.expander(item["question"]):
+                    st.write(item["answer"])
+                    st.write(item["explanation"])
+                    st.write(" ".join(item["citations"]))
+                    st.caption(f"Citation provenance: {item['citation_provenance']['status']}")
+        with st.expander("Retrieved source excerpts"):
+            for source in data["sources"]:
+                st.markdown(f"**{source['filename']} · p. {source['page']} · doc {source['document_id']}**")
+                st.text(source["content"])
+    st.subheader("Progress and revision")
+    progress = get_json("/study/progress")
+    if progress:
+        st.caption("Topics below 70% are marked weak and scheduled one day after the last attempt; others are scheduled after seven days. This is a simple heuristic.")
+        st.dataframe(progress)
+    elif progress == []:
+        st.info("Complete a mock exam to see weak topics and suggested review dates.")
 
 with stats_tab:
     s = get_json("/stats")

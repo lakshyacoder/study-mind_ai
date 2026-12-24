@@ -1,5 +1,6 @@
 import os
 import time
+from pathlib import Path
 
 import psycopg
 import redis
@@ -42,7 +43,8 @@ def set_status(doc_id, status):
 def process(doc_id):
     set_status(doc_id, "processing")
     rows = []
-    for page_number, page in enumerate(PdfReader(f"uploads/{doc_id}.pdf").pages, 1):
+    upload_path = Path(os.getenv("UPLOAD_DIR", "uploads")) / f"{doc_id}.pdf"
+    for page_number, page in enumerate(PdfReader(upload_path).pages, 1):
         text = (page.extract_text() or "").strip()
         if not text and os.getenv("OCR_ENABLED", "false").lower() == "true":
             text = extract_scanned_page(client, page, os.getenv("OCR_MODEL", "gemini-3.5-flash-lite"))

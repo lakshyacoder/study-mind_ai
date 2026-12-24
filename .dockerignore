@@ -1,0 +1,11 @@
+.git
+.env
+.venv
+__pycache__
+uploads
+frontend/node_modules
+frontend/dist
+eval_answers.txt
+answer_results.json
+retrieval_results.json
+*.pdf
