@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -95,11 +96,27 @@ def upload(files: list[UploadFile] = File(...)):
 
     results = []
     for filename, data in checked:
+        digest = hashlib.sha256(data).hexdigest()
         with db() as conn:
-            doc_id = conn.execute(
-                "INSERT INTO documents (filename) VALUES (%s) RETURNING id",
-                (filename,),
-            ).fetchone()[0]
+            row = conn.execute(
+                "INSERT INTO documents (filename, content_hash) VALUES (%s, %s) "
+                "ON CONFLICT (content_hash) DO NOTHING RETURNING id",
+                (filename, digest),
+            ).fetchone()
+            if row is None:
+                # Same file as before: retry it only if processing had failed
+                row = conn.execute(
+                    "UPDATE documents SET status = 'queued' "
+                    "WHERE content_hash = %s AND status = 'failed' RETURNING id",
+                    (digest,),
+                ).fetchone()
+            if row is None:
+                doc_id, name, status = conn.execute(
+                    "SELECT id, filename, status FROM documents WHERE content_hash = %s", (digest,)
+                ).fetchone()
+                results.append({"id": doc_id, "filename": name, "status": status, "duplicate": True})
+                continue
+            doc_id = row[0]
             (UPLOAD_DIR / f"{doc_id}.pdf").write_bytes(data)
         queue.lpush("jobs", doc_id)
         results.append({"id": doc_id, "filename": filename, "status": "queued"})

@@ -7,6 +7,10 @@ CREATE TABLE IF NOT EXISTS documents (
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Identical files are stored once.
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS content_hash TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS documents_content_hash_idx ON documents (content_hash);
+
 CREATE TABLE IF NOT EXISTS chunks (
     id           SERIAL PRIMARY KEY,
     document_id  INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
