@@ -1,7 +1,8 @@
 import json
 import os
 from pathlib import Path
-
+import time
+from uuid import uuid4
 import psycopg
 import redis
 from dotenv import load_dotenv
@@ -70,8 +71,30 @@ def sse(data):
     return f"data: {json.dumps(data)}\n\n"
 
 
+def log_request(request_id, question, model, status, usage, first_ms, total_ms):
+    tokens_in = tokens_out = None
+    if usage:
+        tokens_in = usage.prompt_token_count
+        tokens_out = (usage.candidates_token_count or 0) + (usage.thoughts_token_count or 0)
+    try:
+        with db() as conn:
+            conn.execute(
+                "INSERT INTO requests (request_id, question, model, status, input_tokens, "
+                "output_tokens, first_text_ms, total_ms) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+                (request_id, question, model, status, tokens_in, tokens_out, first_ms, total_ms),
+            )
+    except Exception as error:
+        print(f"Logging failed: {error}")  # never break an answer over logging
+
+
 @app.post("/ask")
 def ask(q: Question):
+    started = time.perf_counter()
+    request_id = uuid4()
+
+    def elapsed():
+        return int((time.perf_counter() - started) * 1000)
+
     vector = str(ai.models.embed_content(
         model="gemini-embedding-2",
         contents=f"task: question answering | query: {q.question}",
@@ -96,7 +119,8 @@ def ask(q: Question):
 
     def stream():
         if not rows:
-            yield sse({"text": "I couldn't find that in your documents."})
+            yield sse({"text": "Not found in your documents."})
+            log_request(request_id, q.question, None, "no_match", None, None, elapsed())
             return
         context = "\n\n".join(f"[{r[0]}, p. {r[1]}]\n{r[2]}" for r in rows)
         prompt = (
@@ -105,17 +129,47 @@ def ask(q: Question):
             f"Context:\n{context}\n\nQuestion: {q.question}"
         )
         for model in [MODEL, "gemini-3.5-flash-lite"]:
-            sent = False
+            first_ms, usage = None, None
             try:
                 for part in ai.models.generate_content_stream(model=model, contents=prompt):
+                    usage = part.usage_metadata or usage
                     if part.text:
-                        sent = True
+                        first_ms = first_ms or elapsed()
                         yield sse({"text": part.text})
+                log_request(request_id, q.question, model, "ok", usage, first_ms, elapsed())
                 return
             except Exception as error:
                 print(f"{model} failed: {error}")
-                if sent:
+                log_request(request_id, q.question, model, "error", usage, first_ms, elapsed())
+                if first_ms:
                     break  # don't restart a half-finished answer
         yield sse({"text": "The AI service is busy. Please try again shortly."})
 
     return StreamingResponse(stream(), media_type="text/event-stream")
+
+
+
+@app.get("/documents")
+def list_documents():
+    with db() as conn:
+        rows = conn.execute("SELECT id, filename, status FROM documents ORDER BY id").fetchall()
+    return [{"id": r[0], "filename": r[1], "status": r[2]} for r in rows]
+
+
+@app.get("/stats")
+def stats():
+    with db() as conn:
+        s = conn.execute(
+            "SELECT count(DISTINCT COALESCE(request_id::text, id::text)), "
+            "count(*) FILTER (WHERE status = 'error'), "
+            "percentile_cont(0.5) WITHIN GROUP (ORDER BY first_text_ms), "
+            "coalesce(sum(input_tokens), 0), coalesce(sum(output_tokens), 0) FROM requests"
+        ).fetchone()
+        rows = conn.execute(
+            "SELECT question, model, status, first_text_ms, total_ms "
+            "FROM requests ORDER BY id DESC LIMIT 20"
+        ).fetchall()
+    keys = ["question", "model", "status", "first_text_ms", "total_ms"]
+    return {"requests": s[0], "errors": s[1], "median_first_ms": s[2],
+            "input_tokens": s[3], "output_tokens": s[4],
+            "recent": [dict(zip(keys, r)) for r in rows]}

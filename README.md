@@ -20,6 +20,13 @@ Python, FastAPI, PostgreSQL (pgvector), Redis, Gemini API, Docker Compose
 5. Create `.env` with `DATABASE_URL`, `REDIS_URL` and `GEMINI_API_KEY`
 6. `uvicorn main:app --reload`
 7. In a second terminal (with `.venv` active): `python worker.py`
+8. In a third terminal (with `.venv` active): `streamlit run app.py`
+
+The local Streamlit interface is at `http://localhost:8501`. It supports uploading and selecting PDFs, streamed document chat, and request telemetry. The API is expected at `http://127.0.0.1:8000`.
+
+### Existing databases
+
+For an existing local database, apply the `requests` table block and its `ALTER TABLE` statement in `schema.sql` before using the Stats tab. The rest of `schema.sql` is for a fresh database.
 
 Local database URL: `postgresql://postgres:devpass@localhost:5432/studymind`  
 Redis URL: `redis://localhost:6379/0`
