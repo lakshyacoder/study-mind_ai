@@ -15,6 +15,8 @@ Read the current working tree and `git status -sb` before continuing. Keep `.env
 
 ## Local setup
 
+Public sample demo: https://studymind-production-d075ef25.up.railway.app/ (Railway project `studymind-sample-demo`). On 24 December 2026, the user added a sealed Gemini API key and the deployed app was verified: `/configuration` reported demo mode and a 10-request daily limit; only the two synthetic PDFs were listed; uploads returned 403; private evaluation reports returned 404; and a sample question produced the correct retrieved-source citation. One daily request was used for this check. Railway's free/trial allowance can be exhausted by continuously running services, and Gemini billing is separate; the request cap is not a monetary cap. The normal private app must not be exposed publicly.
+
 See `README.md` for normal local use. `python init_db.py` applies the additive schema, including `study_attempts` and `study_quizzes`. PostgreSQL must support pgvector. `npm install` and `npm run dev` in `frontend/` start React; the API and worker must also run. The existing Streamlit command remains `python -m streamlit run app.py`.
 
 Two separate local container stacks were used for testing:
@@ -35,6 +37,6 @@ The public demo mode requires a separate database named `studymind_demo` and a d
 ## Next steps
 
 1. Push the current verified changes if they are not yet committed. The citation/OCR/language milestone was pushed as `119b03e`; inspect the current status before committing later work.
-2. Deploy only the sample-only mode to a newly provisioned hosting account and isolated database. The user prefers a free tier and strict usage limits. Railway is a candidate, but no Railway account/plugin is connected and no public URL exists. See `DEPLOYMENT.md`; its free allowance may not last a full month because the worker polls continuously.
+2. Monitor the Railway sample-only demo's availability and usage. The user prefers a free tier and strict limits; its allowance may not last a full month because the worker polls continuously. Verify provider-side Gemini quotas and billing separately. See `DEPLOYMENT.md`.
 3. Test actual handwritten notes, more Hindi/English cases, real past papers, prompt and citation accuracy across repeated runs, fresh installs, and responsive/accessible frontend behavior. Do not claim full production readiness from smoke tests.
 4. Add real authentication and per-user data separation before offering public uploads or private study histories. Consider persistent review records, stronger evidence checks, robust quiz lifecycle, background-worker reliability and full-paper analysis.

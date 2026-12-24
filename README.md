@@ -2,6 +2,8 @@
 
 Ask questions about your PDFs and get streamed answers with page citations.
 
+Try the [public sample demo](https://studymind-production-d075ef25.up.railway.app/). It uses synthetic documents and a shared daily request limit; uploads are disabled and questions are sent to Gemini. Please don't enter private information.
+
 ## Features
 - PDF upload with type and size validation
 - Background processing through a Redis queue, with job recovery
