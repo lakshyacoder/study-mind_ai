@@ -57,6 +57,10 @@ The UI calls http://127.0.0.1:8000. Keep this local while uploads and question l
 
 ## Evaluation and verification
 
+Latest answer evaluation: all 20 cases completed with zero service errors, no unsupported questions answered, one answerable question incorrectly refused ("Which class should I take first to be ready for the algorithms paper?"), and a 2.5 s median time to first text. The cited syllabus page states the prerequisite is Data Structures. These refusal counts use the script's text heuristic and do not establish full answer accuracy. The log was written to a temporary directory instead of overwriting the existing local `eval_answers.txt`.
+
+Upload verification: a synthetic text PDF was uploaded through the API, processed by the worker to `done`, and answered correctly with a page citation when selected. The synthetic document, its chunks, and its upload file were removed afterwards. This did not test the Streamlit file uploader itself.
+
 evals.json has 20 questions, 14 answerable and six near misses. Restore the matching resume and BTechCSE syllabus PDFs locally before evaluating a fresh database. The scripts use live Gemini calls.
 
 - `.venv/bin/python evaluate.py` checks whether the expected file substring and page appear in the top five before filtering. It requires indexed chunks.
