@@ -1,8 +1,10 @@
 import json
+import hashlib
 from pathlib import Path
 
 import requests
 import streamlit as st
+from citation_verification import verify_citations
 
 API = "http://127.0.0.1:8000"
 st.set_page_config(page_title="StudyMind AI")
@@ -36,29 +38,55 @@ with st.sidebar:
         st.caption(f"{d['id']}. {d['filename']} ({d['status']})")
     chosen = st.multiselect("Search only in (empty = all)",
                             [d["id"] for d in docs if d["status"] == "done"])
+    language = st.selectbox("Answer language", ["English", "Hindi"])
 
 chat_tab, stats_tab, evaluation_tab = st.tabs(["Chat", "Stats", "Evaluation"])
 
 
-def answer(question):
-    body = {"question": question, "document_ids": chosen or None}
+def answer(question, evidence):
+    body = {"question": question, "document_ids": chosen or None, "include_sources": True,
+            "language": language}
     with requests.post(f"{API}/ask", json=body, stream=True, timeout=90) as r:
         r.raise_for_status()
         for line in r.iter_lines():
             if line.startswith(b"data: "):
-                yield json.loads(line[6:])["text"]
+                event = json.loads(line[6:])
+                if "sources" in event:
+                    evidence["sources"] = event["sources"]
+                if event.get("text"):
+                    yield event["text"]
+
+
+def show_evidence(text, sources):
+    check = verify_citations(text, sources)
+    labels = {"retrieved": "All parsed citations match retrieved sources",
+              "review": "Some citations do not uniquely match retrieved sources",
+              "no_citations": "No citations were recognized", "unavailable": "Source data unavailable",
+              "incomplete": "Answer incomplete", "not_applicable": "No citation expected for refusal"}
+    st.caption(f"Citation provenance: {labels[check['status']]}. Matching a source does not verify the claim.")
+    if sources:
+        with st.expander("Retrieved excerpts"):
+            for source in sources:
+                st.markdown(f"**{source['filename']} · p. {source['page']} · document {source['document_id']}**")
+                st.text(source["content"])
 
 
 with chat_tab:
     history = st.session_state.setdefault("history", [])
     messages = st.container()
-    for role, text in history:
+    for item in history:
+        role, text = item[:2]
         messages.chat_message(role).markdown(text)
+        if role == "assistant" and len(item) > 2:
+            with messages:
+                show_evidence(text, item[2])
     if question := st.chat_input("Ask anything about your PDFs"):
         messages.chat_message("user").markdown(question)
         with messages.chat_message("assistant"):
-            reply = st.write_stream(answer(question))
-        history += [("user", question), ("assistant", reply)]
+            evidence = {"sources": None}
+            reply = st.write_stream(answer(question, evidence))
+            show_evidence(reply, evidence["sources"])
+        history += [("user", question), ("assistant", reply, evidence["sources"])]
 
 with stats_tab:
     s = get_json("/stats")
@@ -108,10 +136,46 @@ with evaluation_tab:
                      f"expected source cited: {summary['expected_citations']} / {summary['citation_checks']} checked.")
             st.write(f"Cases with other citations to review: {summary.get('cases_with_other_citations', '—')}; "
                      f"cases with flagged terms: {summary.get('cases_with_review_terms', '—')}.")
+            st.write(f"Citation provenance: {summary.get('provenance_retrieved', '—')} matched retrieved sources; "
+                     f"{summary.get('provenance_review', '—')} need review; "
+                     f"{summary.get('provenance_unavailable', '—')} unavailable.")
             st.caption(f"Run: {report['created_at']}. Term and citation matches are screening checks, "
                        "not proof of correctness, completeness, or citation support. Other citations and flagged "
                        "terms require review; they are not necessarily errors.")
             st.dataframe(report["cases"])
+            st.subheader("Review claims against retrieved excerpts")
+            st.caption("Enter a claim and assess it against the cited excerpt. Reviews stay in this session until downloaded; they are not automatic verification.")
+            reviews = []
+            review_run = hashlib.sha256(report["created_at"].encode()).hexdigest()[:12]
+            for i, case in enumerate(report["cases"]):
+                with st.expander(f"{i + 1}. {case['question']}"):
+                    st.write(case["answer"])
+                    provenance = case.get("citation_provenance", {"status": "unavailable"})
+                    st.write(f"Citation provenance: {provenance['status']}")
+                    sources = case.get("sources") or []
+                    for source in sources:
+                        st.markdown(f"**{source['filename']} · p. {source['page']} · document {source['document_id']} · chunk {source['chunk_id']}**")
+                        st.text(source["content"])
+                    if not sources:
+                        st.caption("No retrieved excerpts are available in this report.")
+                    count = st.number_input("Claims to review", min_value=1, max_value=10, value=1, key=f"count_{review_run}_{i}")
+                    source_options = ["No source selected"] + [
+                        f"{s['filename']} · p. {s['page']} · document {s['document_id']} · chunk {s['chunk_id']}"
+                        for s in sources]
+                    for j in range(count):
+                        st.markdown(f"**Claim {j + 1}**")
+                        claim = st.text_area("Claim to review", key=f"claim_{review_run}_{i}_{j}")
+                        source_index = st.selectbox("Excerpt assessed", range(len(source_options)),
+                                                    format_func=lambda n: source_options[n], key=f"source_{review_run}_{i}_{j}")
+                        verdict = st.selectbox("Assessment", ["Not reviewed", "Supported", "Unsupported", "Needs review"], key=f"verdict_{review_run}_{i}_{j}")
+                        notes = st.text_area("Evidence or notes", key=f"notes_{review_run}_{i}_{j}")
+                        if claim.strip():
+                            reviews.append({"question": case["question"], "claim": claim,
+                                            "assessment": verdict, "notes": notes,
+                                            "citations": provenance.get("citations", []),
+                                            "assessed_excerpt": sources[source_index - 1] if source_index else None})
+            st.download_button("Download claim reviews", json.dumps(reviews, indent=2, ensure_ascii=False),
+                               file_name="citation_reviews.json", mime="application/json")
         except (OSError, ValueError, KeyError) as error:
             st.error(f"Could not read answer evaluation results: {error}")
     else:

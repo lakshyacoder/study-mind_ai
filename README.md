@@ -24,9 +24,13 @@ Python, FastAPI, PostgreSQL (pgvector), Redis, Gemini API, Docker Compose
 
 The local Streamlit interface is at `http://localhost:8501`. It supports uploading and selecting PDFs, streamed document chat, and request telemetry. The API is expected at `http://127.0.0.1:8000`.
 
+Chat offers English and Hindi answer options; English remains the API default. To attempt OCR on PDF pages without extractable text, set `OCR_ENABLED=true` in `.env` before starting the worker. The worker sends those individual pages to Gemini; `OCR_MODEL` optionally overrides the model. OCR can add latency and model charges and may misread handwriting. Pages that already contain extractable text do not use OCR.
+
 Run `python evaluate.py` against the PDFs referenced in `evals.json` to save the latest retrieval report for the Evaluation tab. It uses live embedding calls. The report measures expected-page retrieval before filtering, not answer or citation correctness. The Stats tab provides per-model generation estimates when you enter USD prices per million tokens. Estimates omit embeddings, unreported usage, tiers, and other charges.
 
 Run `python evaluate_answers.py` with the API running to save an answer report for the Evaluation tab. It makes live model calls and overwrites `answer_results.json` (use `--output` to select another path). It screens for false refusals, unsupported answers, expected answer terms, and the expected file/page citation. Case-specific review terms flag known risks, and citations to other pages are flagged for review, not assumed wrong. Term matching can miss correct paraphrases or accept incorrect answers; citing the expected page does not prove the citation supports the claim. Manually review answers and sources. Results include document-derived text and are ignored by Git.
+
+Chat and answer evaluation request the actual retrieved excerpts via the optional `include_sources` field on `/ask`. New citations use `[filename, p. N, doc ID]` to distinguish documents with the same filename. Each citation is checked against the retrieved filename, page, and document ID. Older citations without an ID remain supported but are marked ambiguous if they match more than one retrieved document. The Evaluation tab lets a reviewer assess individual claims against excerpts and download their reviews. A retrieved-source match does not establish that the excerpt supports a claim. Reviews remain in the Streamlit session until downloaded; answer reports and downloaded reviews can contain document text and should be handled accordingly. Older reports without excerpts show provenance as unavailable.
 
 ### Existing databases
 

@@ -8,8 +8,7 @@ import statistics
 import time
 import urllib.request
 
-CITATION = re.compile(r"\[([^\[\]]+?),\s*p\.\s*(\d+)\]", re.IGNORECASE)
-REFUSAL = re.compile(r"\b(?:not found in your documents|couldn['’]t find)\b", re.I)
+from citation_verification import REFUSAL, parse_citations, strip_citations, verify_citations
 
 
 def has_term(text, term):
@@ -17,14 +16,14 @@ def has_term(text, term):
     return bool(re.search(r"(?<![\w+])" + re.escape(term) + r"(?![\w+])", text, re.I))
 
 
-def evaluate_case(case, answer, error=None):
-    citations = [{"file": name.strip(), "page": int(page)}
-                 for name, page in CITATION.findall(answer)]
+def evaluate_case(case, answer, error=None, sources=None):
+    citations = [{"file": name.strip(), "page": int(page), **({"document_id": int(doc_id)} if doc_id else {})}
+                 for name, page, doc_id in parse_citations(answer)]
     refused = bool(REFUSAL.search(answer))
     answerable = case.get("file") is not None
     expected = case.get("expected_terms")
     # Citation text itself must not satisfy an answer expectation.
-    content = CITATION.sub("", answer)
+    content = strip_citations(answer)
     terms_match = (all(any(has_term(content, term) for term in group) for group in expected)
                    if expected and not refused and not error else None)
     expected_citation = (any(case["file"].casefold() in c["file"].casefold()
@@ -38,6 +37,7 @@ def evaluate_case(case, answer, error=None):
             "answerable": answerable, "refused": refused if not error else None,
             "terms_match": terms_match, "expected_citation": expected_citation,
             "citations": citations, "other_citations_to_review": other_citations,
+            "sources": sources, "citation_provenance": verify_citations(answer, sources),
             "review_terms_found": review_terms, "expected_file": case.get("file"),
             "expected_page": case.get("page")}
 
@@ -46,14 +46,17 @@ def run(cases_path, output_path, url, delay):
     cases = json.loads(Path(cases_path).read_text(encoding="utf-8"))
     results, latencies = [], []
     for index, case in enumerate(cases):
-        request = urllib.request.Request(url, data=json.dumps({"question": case["q"]}).encode(),
+        request = urllib.request.Request(url, data=json.dumps({"question": case["q"], "include_sources": True}).encode(),
                                          headers={"Content-Type": "application/json"})
-        answer, first, error, start = "", None, None, time.perf_counter()
+        answer, first, error, sources, start = "", None, None, None, time.perf_counter()
         try:
             with urllib.request.urlopen(request, timeout=90) as response:
                 for line in response:
                     if line.startswith(b"data: "):
-                        text = json.loads(line[6:])["text"]
+                        event = json.loads(line[6:])
+                        text = event["text"]
+                        if "sources" in event:
+                            sources = event["sources"]
                         if text and first is None:
                             first = time.perf_counter() - start
                         answer += text
@@ -61,7 +64,7 @@ def run(cases_path, output_path, url, delay):
                 error = "Empty response or AI service failure"
         except Exception as exc:
             error = str(exc)
-        result = evaluate_case(case, answer, error)
+        result = evaluate_case(case, answer, error, sources)
         result["first_text_ms"] = round(first * 1000) if first is not None else None
         if first is not None and not error:
             latencies.append(first * 1000)
@@ -79,6 +82,9 @@ def run(cases_path, output_path, url, delay):
         "citation_checks": sum(r["expected_citation"] is not None for r in results),
         "cases_with_other_citations": sum(bool(r["other_citations_to_review"]) for r in results),
         "cases_with_review_terms": sum(bool(r["review_terms_found"]) for r in results),
+        "provenance_retrieved": sum(r["citation_provenance"]["status"] == "retrieved" for r in results),
+        "provenance_review": sum(r["citation_provenance"]["status"] in ("review", "no_citations", "incomplete") for r in results),
+        "provenance_unavailable": sum(r["citation_provenance"]["status"] == "unavailable" for r in results),
         "median_first_text_ms": round(statistics.median(latencies)) if latencies else None,
     }
     report = {"created_at": datetime.now(timezone.utc).isoformat(), "summary": summary, "cases": results}

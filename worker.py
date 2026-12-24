@@ -7,6 +7,7 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 from pypdf import PdfReader
+from ocr import extract_scanned_page
 
 load_dotenv()
 client = genai.Client()
@@ -43,6 +44,8 @@ def process(doc_id):
     rows = []
     for page_number, page in enumerate(PdfReader(f"uploads/{doc_id}.pdf").pages, 1):
         text = (page.extract_text() or "").strip()
+        if not text and os.getenv("OCR_ENABLED", "false").lower() == "true":
+            text = extract_scanned_page(client, page, os.getenv("OCR_MODEL", "gemini-3.5-flash-lite"))
         for piece in chunk(text):
             rows.append((doc_id, page_number, piece, embed(piece)))
     if not rows:
@@ -60,18 +63,23 @@ def process(doc_id):
     print(f"Document {doc_id}: {len(rows)} chunks saved")
 
 
-# Requeue jobs left over from a crash (assumes one worker)
-while queue.lmove("processing", "jobs", "RIGHT", "RIGHT"):
-    pass
+def run_worker():
+    # Requeue jobs left over from a crash (assumes one worker).
+    while queue.lmove("processing", "jobs", "RIGHT", "RIGHT"):
+        pass
 
-print("Worker waiting for jobs...")
-while True:
-    doc_id = queue.blmove("jobs", "processing", 2, "RIGHT", "LEFT")
-    if not doc_id:
-        continue
-    try:
-        process(int(doc_id))
-    except Exception as error:
-        set_status(int(doc_id), "failed")
-        print(f"Document {doc_id} failed: {error}")
-    queue.lrem("processing", 1, doc_id)
+    print("Worker waiting for jobs...")
+    while True:
+        doc_id = queue.blmove("jobs", "processing", 2, "RIGHT", "LEFT")
+        if not doc_id:
+            continue
+        try:
+            process(int(doc_id))
+        except Exception as error:
+            set_status(int(doc_id), "failed")
+            print(f"Document {doc_id} failed: {error}")
+        queue.lrem("processing", 1, doc_id)
+
+
+if __name__ == "__main__":
+    run_worker()

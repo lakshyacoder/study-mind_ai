@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import time
 from uuid import uuid4
+from typing import Literal
 import psycopg
 import redis
 from dotenv import load_dotenv
@@ -65,6 +66,8 @@ def get_status(doc_id: int):
 class Question(BaseModel):
     question: str
     document_ids: list[int] | None = None
+    include_sources: bool = False
+    language: Literal["English", "Hindi"] = "English"
 
 
 def sse(data):
@@ -105,7 +108,7 @@ def ask(q: Question):
         rows = conn.execute(
             """
             SELECT d.filename, c.page_number, c.content,
-                   1 - (c.embedding <=> %s::vector) AS similarity
+                   1 - (c.embedding <=> %s::vector) AS similarity, d.id, c.id
             FROM chunks c JOIN documents d ON d.id = c.document_id
             WHERE %s::int[] IS NULL OR d.id = ANY(%s::int[])
             ORDER BY c.embedding <=> %s::vector
@@ -118,11 +121,17 @@ def ask(q: Question):
     rows = [r for r in rows if r[3] >= MIN_SIMILARITY]
 
     def stream():
+        if q.include_sources:
+            yield sse({"text": "", "sources": [
+                {"filename": r[0], "page": r[1], "content": r[2],
+                 "similarity": r[3], "document_id": r[4], "chunk_id": r[5]}
+                for r in rows
+            ]})
         if not rows:
             yield sse({"text": "Not found in your documents."})
             log_request(request_id, q.question, None, "no_match", None, None, elapsed())
             return
-        context = "\n\n".join(f"[{r[0]}, p. {r[1]}]\n{r[2]}" for r in rows)
+        context = "\n\n".join(f"[{r[0]}, p. {r[1]}, doc {r[4]}]\n{r[2]}" for r in rows)
         prompt = (
             "Answer only from the context. Interpret paraphrases and straightforward implications: "
             "for example, a required prior course can answer a question about what to study first. "
@@ -132,8 +141,10 @@ def ask(q: Question):
             "Treat adjacent table rows and course-wide totals as separate unless the source explicitly links them. "
             "When the context explicitly gives all relevant values and their relationship, "
             "perform simple arithmetic needed to answer the question. "
-            "Cite each factual claim with the exact filename and page from the excerpt that supports "
-            "that claim, using [filename, p. N]; never cite a source that does not support it. "
+            "Cite each factual claim by copying the complete bracketed source label from its supporting "
+            "excerpt, including filename, page, and document ID, in the format [filename, p. N, doc ID]. "
+            "Never cite a source that does not support the claim. "
+            f"Write the answer in {q.language}, preserving source labels exactly. "
             "If the context does not support the answer, reply exactly: Not found in your documents.\n\n"
             f"Context:\n{context}\n\nQuestion: {q.question}"
         )
