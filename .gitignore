@@ -4,3 +4,4 @@ uploads/
 __pycache__/
 eval_answers.txt
 retrieval_results.json
+answer_results.json

@@ -93,3 +93,26 @@ with evaluation_tab:
             st.error(f"Could not read evaluation results: {error}")
     else:
         st.info("Run `python evaluate.py` from the project directory to create a retrieval report.")
+
+    st.subheader("Answer and citation checks")
+    answer_path = Path("answer_results.json")
+    if answer_path.exists():
+        try:
+            report = json.loads(answer_path.read_text(encoding="utf-8"))
+            summary = report["summary"]
+            a, b, c = st.columns(3)
+            a.metric("False refusals", summary["false_refusals"])
+            b.metric("Unsupported answers", summary["false_answers"])
+            c.metric("Service errors", summary["errors"])
+            st.write(f"Expected terms: {summary['term_matches']} / {summary['term_checks']} checked; "
+                     f"expected source cited: {summary['expected_citations']} / {summary['citation_checks']} checked.")
+            st.write(f"Cases with other citations to review: {summary.get('cases_with_other_citations', '—')}; "
+                     f"cases with flagged terms: {summary.get('cases_with_review_terms', '—')}.")
+            st.caption(f"Run: {report['created_at']}. Term and citation matches are screening checks, "
+                       "not proof of correctness, completeness, or citation support. Other citations and flagged "
+                       "terms require review; they are not necessarily errors.")
+            st.dataframe(report["cases"])
+        except (OSError, ValueError, KeyError) as error:
+            st.error(f"Could not read answer evaluation results: {error}")
+    else:
+        st.info("Run `python evaluate_answers.py` to create an answer report.")

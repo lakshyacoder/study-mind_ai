@@ -26,6 +26,8 @@ The local Streamlit interface is at `http://localhost:8501`. It supports uploadi
 
 Run `python evaluate.py` against the PDFs referenced in `evals.json` to save the latest retrieval report for the Evaluation tab. It uses live embedding calls. The report measures expected-page retrieval before filtering, not answer or citation correctness. The Stats tab provides per-model generation estimates when you enter USD prices per million tokens. Estimates omit embeddings, unreported usage, tiers, and other charges.
 
+Run `python evaluate_answers.py` with the API running to save an answer report for the Evaluation tab. It makes live model calls and overwrites `answer_results.json` (use `--output` to select another path). It screens for false refusals, unsupported answers, expected answer terms, and the expected file/page citation. Case-specific review terms flag known risks, and citations to other pages are flagged for review, not assumed wrong. Term matching can miss correct paraphrases or accept incorrect answers; citing the expected page does not prove the citation supports the claim. Manually review answers and sources. Results include document-derived text and are ignored by Git.
+
 ### Existing databases
 
 For an existing local database, apply the `requests` table block and its `ALTER TABLE` statement in `schema.sql` before using the Stats tab. The rest of `schema.sql` is for a fresh database.

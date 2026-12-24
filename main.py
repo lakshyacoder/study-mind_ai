@@ -124,8 +124,17 @@ def ask(q: Question):
             return
         context = "\n\n".join(f"[{r[0]}, p. {r[1]}]\n{r[2]}" for r in rows)
         prompt = (
-            "Answer only from the context. Cite every claim as [filename, p. N]. "
-            "If the answer isn't there, reply exactly: Not found in your documents.\n\n"
+            "Answer only from the context. Interpret paraphrases and straightforward implications: "
+            "for example, a required prior course can answer a question about what to study first. "
+            "Use evidence across the supplied excerpts when relevant, but do not invent facts. "
+            "Answer the question directly and omit unnecessary details. Do not combine or attribute "
+            "separate figures to a specific item unless the context establishes that relationship. "
+            "Treat adjacent table rows and course-wide totals as separate unless the source explicitly links them. "
+            "When the context explicitly gives all relevant values and their relationship, "
+            "perform simple arithmetic needed to answer the question. "
+            "Cite each factual claim with the exact filename and page from the excerpt that supports "
+            "that claim, using [filename, p. N]; never cite a source that does not support it. "
+            "If the context does not support the answer, reply exactly: Not found in your documents.\n\n"
             f"Context:\n{context}\n\nQuestion: {q.question}"
         )
         for model in [MODEL, "gemini-3.5-flash-lite"]:
