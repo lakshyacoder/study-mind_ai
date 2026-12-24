@@ -1,0 +1,24 @@
+[
+  {"q": "what projects are mentioned?", "file": "Resume", "page": 1},
+  {"q": "what is the evaluation scheme?", "file": "BTechCSE", "page": 3},
+  {"q": "What is the prerequisite for CSE2001?", "file": "BTechCSE", "page": 1},
+  {"q": "How many contact hours are allotted to Module V?", "file": "BTechCSE", "page": 2},
+  {"q": "What is the ISBN of Fundamentals of Algorithmics?", "file": "BTechCSE", "page": 2},
+  {"q": "How many people were on the NyayaSetu team?", "file": "Resume", "page": 1},
+
+  {"q": "Which class should I take first to be ready for the algorithms paper?", "file": "BTechCSE", "page": 1},
+  {"q": "Which unit covers placing eight chess pieces so none can attack another?", "file": "BTechCSE", "page": 1},
+  {"q": "Which two methods are taught for connecting every vertex at the lowest possible overall cost?", "file": "BTechCSE", "page": 2},
+  {"q": "How much time is set aside for independent learning and work assessed along the way?", "file": "BTechCSE", "page": 2},
+  {"q": "What fraction of my grade comes from the final exam?", "file": "BTechCSE", "page": 3},
+  {"q": "If I get full marks on everything before the final, how many points will I have earned?", "file": "BTechCSE", "page": 3},
+  {"q": "Which programming languages can the candidate's automated reviewer check for mistakes?", "file": "Resume", "page": 1},
+  {"q": "What did the hackathon group build so investigators and lawyers could work from the same information?", "file": "Resume", "page": 1},
+
+  {"q": "What attendance percentage is required to sit the CSE2001 end-term exam?", "file": null, "page": null},
+  {"q": "What is the minimum passing score on the algorithms final alone?", "file": null, "page": null},
+  {"q": "How are the 25 continuous assessment marks split between quizzes and assignments?", "file": null, "page": null},
+  {"q": "Which chapters of Fundamentals of Algorithmics are required for Module V?", "file": null, "page": null},
+  {"q": "How many code samples were used to benchmark the AI Code Reviewer?", "file": null, "page": null},
+  {"q": "What score did the hackathon judges give the NyayaSetu pitch?", "file": null, "page": null}
+]

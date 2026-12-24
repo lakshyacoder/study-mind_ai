@@ -101,7 +101,7 @@ def ask(q: Question):
         context = "\n\n".join(f"[{r[0]}, p. {r[1]}]\n{r[2]}" for r in rows)
         prompt = (
             "Answer only from the context. Cite every claim as [filename, p. N]. "
-            "If the answer isn't there, say so.\n\n"
+            "If the answer isn't there, reply exactly: Not found in your documents.\n\n"
             f"Context:\n{context}\n\nQuestion: {q.question}"
         )
         for model in [MODEL, "gemini-3.5-flash-lite"]:
